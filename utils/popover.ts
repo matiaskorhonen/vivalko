@@ -1,5 +1,6 @@
 import { el, stars, STARS_CSS } from './dom';
 import { countryName, formatCount, formatRating, labels, typeName } from './i18n';
+import { isBottleShot } from './label-match';
 import type { FoundResult } from './types';
 
 export interface PopoverDeps {
@@ -7,6 +8,8 @@ export interface PopoverDeps {
   loadImage: (url: string) => Promise<string>;
   /** Resolves Vivino grape ids to names. */
   loadGrapes: (ids: number[]) => Promise<string[]>;
+  /** Whether a loaded Vivino bottle shot has a similar label to Alko's photo of the product. */
+  hasSimilarLabel: (alkoId: string, vivinoImage: string, signal: AbortSignal) => Promise<boolean>;
 }
 
 const STYLE = `
@@ -42,6 +45,7 @@ ${STARS_CSS}
 .count { display: block; color: #4a4a48; }
 .scope { margin: 6px 0 0; color: #6b6b68; font-size: 12px; }
 .too-few { margin: 0; color: #6b6b68; }
+.similar { margin: 12px 0 0; color: #3f6b45; font-size: 13px; }
 .grapes { margin: 12px 0 0; color: #4a4a48; }
 .grapes strong { color: #1d1d1b; font-weight: 600; }
 .cta {
@@ -97,6 +101,8 @@ export function createPopover(deps: PopoverDeps) {
   root.append(el('style', { text: STYLE }), panel);
 
   let anchor: HTMLElement | undefined;
+  /** Stops the label comparison when its popover closes or shows another wine. */
+  let comparison: AbortController | undefined;
   /** The badge pressed while its popover was open: that click should only close it. */
   let pressedWhileOpen: HTMLElement | undefined;
   // Light dismiss closes the popover during pointerdown, before the badge's click
@@ -128,6 +134,8 @@ export function createPopover(deps: PopoverDeps) {
 
   panel.addEventListener('toggle', (event) => {
     if ((event as ToggleEvent).newState !== 'closed') return;
+    // The event is sent late, so another badge may have opened the popover again already.
+    if (!panel.matches(':popover-open')) comparison?.abort();
     window.removeEventListener('scroll', reposition, true);
     window.removeEventListener('resize', reposition);
     anchor?.setAttribute('aria-expanded', 'false');
@@ -140,22 +148,40 @@ export function createPopover(deps: PopoverDeps) {
     if (panel.matches(':popover-open')) panel.hidePopover();
   }
 
-  function render(result: FoundResult, lang: string) {
+  function render(alkoId: string, result: FoundResult, lang: string) {
     const t = labels(lang);
     const d = result.details;
+
+    comparison?.abort();
+    comparison = new AbortController();
+    const { signal } = comparison;
+    const similar = el('p', { className: 'similar', text: `✓ ${t.similarLabel}` });
+    similar.hidden = true;
 
     const img = el('img');
     img.alt = '';
     const bottle = el('div', { className: 'bottle' }, img);
     panel.classList.toggle('no-image', !d?.imageUrl);
     if (d?.imageUrl) {
-      deps.loadImage(d.imageUrl).then(
+      const image = deps.loadImage(d.imageUrl);
+      image.then(
         (src) => {
           img.src = src;
           img.classList.add('loaded');
         },
         () => panel.classList.add('no-image'),
       );
+      if (isBottleShot(d.imageUrl)) {
+        image
+          .then((src) => !signal.aborted && deps.hasSimilarLabel(alkoId, src, signal))
+          .then((isSimilar) => {
+            // Say nothing otherwise: the right wine often has a newer label on one of the sites.
+            if (!isSimilar || signal.aborted) return;
+            similar.hidden = false;
+            reposition();
+          })
+          .catch(() => {});
+      }
     }
 
     const title = el('h2', { className: 'wine', text: d?.wine ?? result.wineName });
@@ -237,12 +263,13 @@ export function createPopover(deps: PopoverDeps) {
         facts,
         rating,
         grapes,
+        similar,
         el('div', { className: 'actions' }, cta, search),
       ),
     );
   }
 
-  function open(target: HTMLElement, result: FoundResult, lang: string) {
+  function open(target: HTMLElement, alkoId: string, result: FoundResult, lang: string) {
     // Clicking the badge of an open popover closes it (light dismiss) and then
     // delivers the click; don't immediately reopen it.
     if (pressedWhileOpen === target) {
@@ -253,7 +280,7 @@ export function createPopover(deps: PopoverDeps) {
     if (!host.isConnected) document.body.append(host);
     close();
 
-    render(result, lang);
+    render(alkoId, result, lang);
     anchor = target;
     anchor.setAttribute('aria-expanded', 'true');
     panel.showPopover();

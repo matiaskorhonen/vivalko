@@ -3,6 +3,7 @@ import { fetchAlkoDetails } from './alko-api';
 import { createBadge } from './badge';
 import { getCached } from './cache';
 import { pageLanguage } from './i18n';
+import { hasSimilarLabel } from './label-match';
 import { createLimiter } from './limit';
 import { isWineCategory } from './normalize';
 import { createPopover, supportsPopover } from './popover';
@@ -46,12 +47,12 @@ export function decorate({ service, isValid, onInvalidated }: Host): void {
     ? createPopover({
         loadImage: (url) => service.image(url),
         loadGrapes: (ids) => service.grapes(ids),
+        hasSimilarLabel,
       })
     : undefined;
   onInvalidated(() => popover?.host.remove());
-  const openDetails = popover
-    ? (anchor: HTMLAnchorElement, result: FoundResult) => popover.open(anchor, result, pageLanguage())
-    : undefined;
+  const openDetails = (id: string) =>
+    popover && ((anchor: HTMLAnchorElement, result: FoundResult) => popover.open(anchor, id, result, pageLanguage()));
 
   async function fill(render: ReturnType<typeof createBadge>['render'], product: AlkoProduct) {
     try {
@@ -86,7 +87,7 @@ export function decorate({ service, isValid, onInvalidated }: Host): void {
       const nameBlock = heading?.parentElement;
       if (!nameBlock?.parentElement) continue;
 
-      const badge = createBadge('small', pageLanguage(), openDetails);
+      const badge = createBadge('small', pageLanguage(), openDetails(product.id));
       // The info column is a flex column ordered with `order`; sit between name and price.
       badge.host.style.order = '2';
       nameBlock.after(badge.host);
@@ -106,7 +107,7 @@ export function decorate({ service, isValid, onInvalidated }: Host): void {
       h1.parentElement?.querySelector(':scope > [data-vivalko="badge"]')?.remove();
       if (!isWineCategory(product.category)) continue;
 
-      const badge = createBadge('large', pageLanguage(), openDetails);
+      const badge = createBadge('large', pageLanguage(), openDetails(product.id));
       badge.host.style.order = getComputedStyle(h1).order;
       badge.host.style.padding = '0 1rem';
       badge.host.style.marginBottom = '1rem';
