@@ -46,8 +46,8 @@ ${STARS_CSS}
 .scope { margin: 6px 0 0; color: #6b6b68; font-size: 12px; }
 .too-few { margin: 0; color: #6b6b68; }
 /* Takes up its space from the start, so the popover doesn't move when the comparison finishes. */
-.similar { margin: 12px 0 0; color: #3f6b45; font-size: 13px; visibility: hidden; }
-.similar.confirmed { visibility: visible; }
+.similar { margin: 12px 0 0; color: #3f6b45; font-size: 13px; visibility: hidden; opacity: 0; transition: opacity .2s; }
+.similar.confirmed { visibility: visible; opacity: 1; }
 .grapes { margin: 12px 0 0; color: #4a4a48; }
 .grapes strong { color: #1d1d1b; font-weight: 600; }
 .cta {
