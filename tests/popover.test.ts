@@ -35,16 +35,20 @@ describe('similar label note', () => {
     const compare = vi.fn(async () => true);
     const { note } = await openWith(compare);
     expect(compare).toHaveBeenCalledWith('934197', 'data:,', expect.any(AbortSignal));
-    expect(note.hidden).toBe(false);
+    expect(note.classList).toContain('confirmed');
     expect(note.textContent).toContain('Similar label on Vivino');
   });
 
-  it('says nothing when they differ or the comparison fails', async () => {
-    expect((await openWith(async () => false)).note.hidden).toBe(true);
-    expect((await openWith(async () => { throw new Error('no canvas'); })).note.hidden).toBe(true);
+  it('only keeps its space when they differ or the comparison fails', async () => {
+    const failing = async () => { throw new Error('no canvas'); };
+    for (const compare of [async () => false, failing]) {
+      const { note } = await openWith(compare);
+      expect(note.classList).not.toContain('confirmed');
+      expect(note.hidden).toBe(false);
+    }
   });
 
-  it('does not compare label photos', async () => {
+  it('does not compare label photos or leave room for the note', async () => {
     const compare = vi.fn(async () => true);
     const labelPhoto = { ...result, details: { ...result.details!, imageUrl: 'https://images.vivino.com/thumbs/x_pl_375x500.png' } };
     expect((await openWith(compare, labelPhoto)).note.hidden).toBe(true);
@@ -60,6 +64,6 @@ describe('similar label note', () => {
     expect(signal!.aborted).toBe(false);
     popover.open(document.body, '1', result, 'en');
     expect(signal!.aborted).toBe(true);
-    expect(note.hidden).toBe(true);
+    expect(note.classList).not.toContain('confirmed');
   });
 });
